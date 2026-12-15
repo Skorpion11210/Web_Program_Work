@@ -4,6 +4,8 @@ import { Service } from './service.model.js';
 import { CreateServiceDto } from './dto/create-service.dto.js';
 import { UpdateServiceDto } from './dto/update-service.dto.js';
 import { UploadService } from '../upload/upload.service.js';
+import { Op } from 'sequelize';
+import { ServiceQueryDto } from './dto/service-query.dto.js';
 
 @Injectable()
 export class ServicesService {
@@ -13,8 +15,20 @@ export class ServicesService {
         private readonly uploadService: UploadService
     ) {}
 
-    findAll(): Promise<Service[]> {
-        return this.serviceModel.findAll({ order: [['id', 'ASC']] });
+    async findAll(query: ServiceQueryDto = {}): Promise<Service[]> {
+        const where: Record<string, any> = {};
+
+        if (query.search) {
+            const likeOperator = this.serviceModel.sequelize?.getDialect() === 'postgres'
+                ? Op.iLike
+                : Op.like;
+            where.name = { [likeOperator]: `%${query.search}%` };
+        }
+
+        return this.serviceModel.findAll({
+            where,
+            order: [['id', 'ASC']],
+        });
     }
 
     async findOne(id: number): Promise<Service> {

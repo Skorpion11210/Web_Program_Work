@@ -7,16 +7,24 @@ import { AuthGuard } from '../auth/guards/auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Role } from '../common/enums/role.enum.js';
+import { Query } from '@nestjs/common';
+import { ServiceQueryDto } from './dto/service-query.dto.js';
 
 @ApiTags('Услуги')
 @Controller('services')
 export class ServicesController {
     constructor(private readonly servicesService: ServicesService) {}
 
-    @ApiOperation({ summary: 'Список всех услуг (доступно всем)' })
+    /*@ApiOperation({ summary: 'Список всех услуг (доступно всем)' })
     @Get()
     findAll() {
         return this.servicesService.findAll();
+    }*/
+
+    @ApiOperation({ summary: 'Список всех услуг (с поиском)' })
+    @Get()
+    findAll(@Query() query: ServiceQueryDto) {
+        return this.servicesService.findAll(query);
     }
 
     @ApiOperation({ summary: 'Получение услуги по id' })
