@@ -1,8 +1,8 @@
 import http from './http'
 import type { Service } from '@/types/api'
 
-export async function getServices(): Promise<Service[]> {
-  const response = await http.get<Service[]>('/services')
+export async function getServices(params?: { search?: string }): Promise<Service[]> {
+  const response = await http.get<Service[]>('/services', { params })
   return response.data
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { getServices, createService, updateService, deleteService } from '@/api/services'
 import { getMasters, createMaster, updateMasterServices, deleteMaster } from '@/api/masters'
 import { getUsers } from '@/api/users'
@@ -17,6 +17,14 @@ const users = ref<User[]>([])
 const schedules = ref<Schedule[]>([])
 const loading = ref(true)
 const error = ref('')
+
+// --- ПОИСК УСЛУГ НА СЕРВЕРЕ ---
+const serviceSearch = ref('')
+const masterServiceSearch = ref('')
+const isSearching = ref(false)
+
+let serviceSearchTimer: ReturnType<typeof setTimeout> | null = null
+let masterSearchTimer: ReturnType<typeof setTimeout> | null = null
 
 async function loadData() {
   loading.value = true
@@ -41,13 +49,46 @@ async function loadData() {
 
 onMounted(loadData)
 
+// При переключении вкладки сбрасываем поиск и обновляем данные
+watch(activeTab, async () => {
+  if (serviceSearchTimer) clearTimeout(serviceSearchTimer)
+  if (masterSearchTimer) clearTimeout(masterSearchTimer)
+  serviceSearch.value = ''
+  masterServiceSearch.value = ''
+  await loadData()
+})
+
+async function fetchServicesBySearch(search: string) {
+  isSearching.value = true
+  try {
+    services.value = await getServices({ search: search.trim() || undefined })
+  } catch (e) {
+    error.value = getErrorMessage(e)
+  } finally {
+    isSearching.value = false
+  }
+}
+
+watch(serviceSearch, (val) => {
+  if (serviceSearchTimer) clearTimeout(serviceSearchTimer)
+  serviceSearchTimer = setTimeout(() => {
+    fetchServicesBySearch(val)
+  }, 250)
+})
+
+watch(masterServiceSearch, (val) => {
+  if (masterSearchTimer) clearTimeout(masterSearchTimer)
+  masterSearchTimer = setTimeout(() => {
+    fetchServicesBySearch(val)
+  }, 250)
+})
+
 // ==================== УСЛУГИ ====================
 const newService = reactive({ name: '', duration: 60, price: 1000, description: '', image: '' as string | null })
 const isAddingService = ref(false)
 const isUploading = ref(false)
-const editingServiceId = ref<number | null>(null) // Если null - создаем, если число - редактируем
+const editingServiceId = ref<number | null>(null)
 
-// Заполнение формы для редактирования
 function editService(s: Service) {
   newService.name = s.name
   newService.duration = s.duration
@@ -58,7 +99,6 @@ function editService(s: Service) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// Сброс формы
 function cancelEditService() {
   newService.name = ''
   newService.duration = 60
@@ -78,6 +118,7 @@ async function saveService() {
       await createService({ ...newService })
     }
     cancelEditService()
+    serviceSearch.value = ''
     await loadData()
   } catch (e) {
     alert(getErrorMessage(e))
@@ -90,6 +131,7 @@ async function removeService(id: number) {
   if (!confirm('Удалить эту услугу? Мастера, оказывающие её, потеряют к ней доступ.')) return
   try {
     await deleteService(id)
+    serviceSearch.value = ''
     await loadData()
   } catch (e) {
     alert(getErrorMessage(e))
@@ -103,7 +145,7 @@ async function onImageChange(event: Event) {
   isUploading.value = true
   try {
     const url = await uploadImage(file)
-    newService.image = url 
+    newService.image = url
   } catch (e) {
     alert(getErrorMessage(e))
   } finally {
@@ -118,11 +160,11 @@ const editingMasterId = ref<number | null>(null)
 
 const availableUsers = computed(() => users.value.filter(u => u.role !== 'master' && u.role !== 'admin'))
 
-// Заполнение формы для редактирования услуг мастера
 function editMaster(m: Master) {
   newMaster.user_id = String(m.user_id)
   newMaster.service_ids = m.services?.map(s => s.id) || []
   editingMasterId.value = m.id
+  masterServiceSearch.value = ''
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
@@ -130,6 +172,7 @@ function cancelEditMaster() {
   newMaster.user_id = ''
   newMaster.service_ids = []
   editingMasterId.value = null
+  masterServiceSearch.value = ''
 }
 
 async function saveMaster() {
@@ -137,13 +180,12 @@ async function saveMaster() {
   isAddingMaster.value = true
   try {
     if (editingMasterId.value) {
-      // Обновляем только услуги (профиль пользователя не меняем)
       await updateMasterServices(editingMasterId.value, newMaster.service_ids)
     } else {
-      // Создаем нового мастера
       await createMaster({ user_id: Number(newMaster.user_id), service_ids: newMaster.service_ids })
     }
     cancelEditMaster()
+    masterServiceSearch.value = ''
     await loadData()
   } catch (e) {
     alert(getErrorMessage(e))
@@ -198,7 +240,6 @@ async function removeSchedule(id: number) {
 function onServiceImageError(event: Event) {
   const img = event.target as HTMLImageElement;
   if (img.src.startsWith('blob:')) return;
-  
   if (!img.src.includes('Default_Service.png')) {
     img.src = '/uploads/images/Default_Service.png';
   }
@@ -247,21 +288,36 @@ function onServiceImageError(event: Event) {
           </button>
         </div>
 
-        <div class="panel table-wrap">
-          <table class="table">
-            <thead><tr><th>Название</th><th class="num">Цена</th><th class="num">Длит.</th><th>Действия</th></tr></thead>
-            <tbody>
-              <tr v-for="s in services" :key="s.id">
-                <td>{{ s.name }}</td>
-                <td class="num">{{ formatPrice(s.price) }}</td>
-                <td class="num">{{ s.duration }} мин.</td>
-                <td class="table-actions">
-                  <button class="btn btn-sm" @click="editService(s)">Изменить</button>
-                  <button class="btn btn-sm btn-danger" @click="removeService(s.id)">Удалить</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div>
+          <div class="panel" style="padding: 12px 16px; margin-bottom: 16px;">
+            <input
+              v-model="serviceSearch"
+              type="search"
+              class="input"
+              placeholder="Поиск услуги по названию..."
+            />
+            <span v-if="isSearching" class="muted text-sm">Поиск...</span>
+          </div>
+
+          <div class="panel table-wrap">
+            <table class="table">
+              <thead><tr><th>Название</th><th class="num">Цена</th><th class="num">Длит.</th><th>Действия</th></tr></thead>
+              <tbody>
+                <tr v-if="services.length === 0">
+                  <td colspan="4" class="muted" style="text-align: center;">Услуги не найдены</td>
+                </tr>
+                <tr v-for="s in services" :key="s.id">
+                  <td>{{ s.name }}</td>
+                  <td class="num">{{ formatPrice(s.price) }}</td>
+                  <td class="num">{{ s.duration }} мин.</td>
+                  <td class="table-actions">
+                    <button class="btn btn-sm" @click="editService(s)">Изменить</button>
+                    <button class="btn btn-sm btn-danger" @click="removeService(s.id)">Удалить</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -279,10 +335,21 @@ function onServiceImageError(event: Event) {
               <option v-for="u in availableUsers" :key="u.id" :value="u.id">{{ u.name }} ({{ u.username }})</option>
             </select>
           </label>
+
+          <label class="field">
+            Поиск услуги:
+            <input
+              v-model="masterServiceSearch"
+              type="search"
+              class="input"
+              placeholder="Начните вводить название..."
+            />
+          </label>
           
           <div class="field">
-            Услуги мастера:
+            Услуги мастера: <span class="muted" style="font-weight: 400;">(выбрано: {{ newMaster.service_ids.length }})</span>
             <div class="checklist">
+              <span v-if="services.length === 0" class="muted text-sm">Ничего не найдено</span>
               <label v-for="s in services" :key="s.id" class="checklist-item">
                 <input type="checkbox" :value="s.id" v-model="newMaster.service_ids" />
                 {{ s.name }}
