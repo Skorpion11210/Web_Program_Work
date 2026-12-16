@@ -12,6 +12,11 @@ export async function getMySchedule(): Promise<Schedule[]> {
   return response.data
 }
 
+export async function getAllSchedules(): Promise<Schedule[]> {
+  const response = await http.get<Schedule[]>('/schedules')
+  return response.data
+}
+
 export async function createSchedule(data: Omit<Schedule, 'id'>): Promise<Schedule> {
   const response = await http.post<Schedule>('/schedules', data)
   return response.data

@@ -55,6 +55,7 @@ export interface Schedule {
   work_date: string // YYYY-MM-DD
   start_time: string // HH:mm:ss
   end_time: string // HH:mm:ss
+  master?: Master 
 }
 
 // ===== Записи =====

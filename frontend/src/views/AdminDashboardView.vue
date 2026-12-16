@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { getServices, createService, updateService, deleteService } from '@/api/services'
 import { getMasters, createMaster, updateMasterServices, deleteMaster } from '@/api/masters'
 import { getUsers } from '@/api/users'
-import { getMasterSchedule, createSchedule, deleteSchedule } from '@/api/schedules'
+import { getMasterSchedule, getAllSchedules, createSchedule, deleteSchedule } from '@/api/schedules'
 import { formatPrice } from '@/utils/format'
 import { getErrorMessage } from '@/utils/errors'
 import type { Service, Master, User, Schedule } from '@/types/api'
@@ -34,7 +34,7 @@ async function loadData() {
       getServices(),
       getMasters(),
       getUsers(),
-      getMasters().then(m => m.length ? getMasterSchedule(m[0].id) : [])
+      getAllSchedules(), 
     ])
     services.value = srv
     masters.value = mst
