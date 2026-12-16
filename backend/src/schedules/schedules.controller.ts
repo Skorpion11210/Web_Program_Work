@@ -46,4 +46,13 @@ export class SchedulesController {
     remove(@Param('id', ParseIntPipe) id: number) {
         return this.schedulesService.remove(id);
     }
+
+    @ApiOperation({ summary: 'Все смены салона (только админ)' })
+    @ApiBearerAuth()
+    @UseGuards(AuthGuard, RolesGuard)
+    @Roles(Role.Admin)
+    @Get()
+    findAll() {
+        return this.schedulesService.findAll();
+}
 }

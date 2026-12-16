@@ -35,6 +35,19 @@ export class SchedulesService {
         return this.scheduleModel.create({ ...dto });
     }
 
+    async findAll(): Promise<MasterSchedule[]> {
+    return this.scheduleModel.findAll({
+        include: [{
+            model: Master,
+            include: [{ model: User, attributes: ['id', 'name'] }],
+        }],
+        order:  [
+            ['master_id', 'DESC'], 
+            ['work_date', 'DESC'], 
+        ],
+    });
+}
+
     // Получить график конкретного мастера
     async findByMaster(masterId: number): Promise<MasterSchedule[]> {
         return this.scheduleModel.findAll({
